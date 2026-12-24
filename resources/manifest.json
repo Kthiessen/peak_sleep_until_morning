@@ -1,0 +1,11 @@
+{
+  "name": "Campfire Campout",
+  "version_number": "0.1.0",
+  "description": "Sleep under the stars",
+  "website_url": "",
+  "author": "Diney",
+  "dependencies": [
+    "BepInEx-BepInExPack_PEAK-5.4.75301",
+    "Hamunii-AutoHookGenPatcher-1.1.1"
+  ]
+}
