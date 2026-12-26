@@ -50,10 +50,10 @@ public partial class Plugin : BaseUnityPlugin
 
         Logger.LogInfo("Loading Tent Spawner");
         InitTentSpawner();
-        Logger.LogInfo("Loading Tent Spawner");
+        Logger.LogInfo("Loaded Tent Spawner");
 
         // Log our awake here so we can see it in LogOutput.log file
-        Logger.LogInfo($"Plugin {Name} is loaded4!");
+        Logger.LogInfo($"Plugin {Name} is loaded!");
     }
 
     private void OnDestroy()
