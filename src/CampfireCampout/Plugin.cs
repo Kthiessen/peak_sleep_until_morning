@@ -141,7 +141,7 @@ public partial class Plugin : BaseUnityPlugin
     private void InitTentSpawner()
     {
         // Load the bundle
-        this.LoadBundleWithName("campout.peakbundle", peakBundle =>
+        this.LoadBundleWithName("mod_campouttent.peakbundle", peakBundle =>
         {
             var assets = peakBundle.GetAllAssetNames();
             foreach (var assetName in assets)
@@ -163,6 +163,7 @@ public partial class Plugin : BaseUnityPlugin
                 if (prefab != null)
                 {
                     PEAKLib.Core.Extensions.ShaderExtensions.ReplaceShaders(prefab);
+                    Utils.LocalizationHelper.InitTranslations(prefab);
                     NetworkPrefabManager.RegisterNetworkPrefab(peakBundle.Mod, prefab);
                     registeredItems.Add(prefab.name);
                     Logger.LogInfo($"Successfully loaded the asset: {assetName}    [GUID: {prefab.name}]");
