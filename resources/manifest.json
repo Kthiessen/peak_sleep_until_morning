@@ -6,6 +6,7 @@
   "author": "Diney",
   "dependencies": [
     "BepInEx-BepInExPack_PEAK-5.4.75301",
-    "Hamunii-AutoHookGenPatcher-1.1.1"
+    "Hamunii-AutoHookGenPatcher-1.1.1",
+    "PEAKModding-PEAKLib_Items-1.6.2"
   ]
 }

@@ -75,6 +75,7 @@
     for your Thunderstore package.
   -->
   <ItemGroup>
+    <PackageReference Include="PEAKModding.PEAKLib.Items" Version="*" />
     <Reference Include="MMHOOK_Assembly-CSharp"><HintPath>../../MMHOOK_Assembly-CSharp.dll</HintPath></Reference>
   </ItemGroup>
 </Project>

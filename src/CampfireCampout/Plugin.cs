@@ -1,6 +1,14 @@
 using BepInEx;
 using BepInEx.Logging;
+using PEAKLib.Core;
+using PEAKLib.Items;
+using UnityEngine.SceneManagement;
 using Photon.Pun;
+using UnityEngine;
+using PEAKLib.Items.UnityEditor;
+using System.Collections;
+using System.Collections.Generic;
+using ExitGames.Client.Photon.StructWrapping;
 
 namespace CampfireCampout;
 
@@ -18,32 +26,52 @@ namespace CampfireCampout;
 /// The BepInEx plugin class of CampfireCampout.
 /// </summary>
 [BepInAutoPlugin]
+[BepInDependency(CorePlugin.Id)]
+[BepInDependency(ItemsPlugin.Id)]
 public partial class Plugin : BaseUnityPlugin
 {
-    internal static ManualLogSource Log { get; private set; } = null!;
+    internal new static ManualLogSource Logger = null!;
 
     private void Awake()
     {
+        Logger = base.Logger;
+
         // BepInEx gives us a logger which we can use to log information.
         // See https://lethal.wiki/dev/fundamentals/logging
-        Log = Logger;
 
         // BepInEx also gives us a config file for easy configuration.
         // See https://lethal.wiki/dev/intermediate/custom-configs
 
         // We can apply our hooks here.
         // See https://lethal.wiki/dev/fundamentals/patching-code
+        Logger.LogInfo("Loading Campfire Patch");
+        InitCampfirePatch();
+        Logger.LogInfo("Loaded Campfire Patch");
+
+        Logger.LogInfo("Loading Tent Spawner");
+        InitTentSpawner();
+        Logger.LogInfo("Loading Tent Spawner");
+
+        // Log our awake here so we can see it in LogOutput.log file
+        Logger.LogInfo($"Plugin {Name} is loaded4!");
+    }
+
+    private void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    #region CampfirePatch
+    private void InitCampfirePatch()
+    {
         On.Campfire.GetInteractionText += PatchCampfireGetIteractionText;
         On.Campfire.IsInteractible += PatchCampfireIsInteractible;
         On.Campfire.IsConstantlyInteractable += PatchCampfireIsConstantlyInteractable;
         On.Campfire.GetInteractTime += PatchCampfireInteractTime;
         On.Campfire.Interact_CastFinished += PatchCampfireInteract_CastFinished;
-
-        // Log our awake here so we can see it in LogOutput.log file
-        Log.LogInfo($"Plugin {Name} is loaded!");
     }
 
-    private static string PatchCampfireGetIteractionText(On.Campfire.orig_GetInteractionText orig, Campfire self)
+    private string PatchCampfireGetIteractionText(On.Campfire.orig_GetInteractionText orig, Campfire self)
     {
         if (self.Lit && Character.localCharacter.data.currentItem == null)
         {
@@ -52,7 +80,7 @@ public partial class Plugin : BaseUnityPlugin
         return orig(self);
     }
 
-    private static bool PatchCampfireIsInteractible(On.Campfire.orig_IsInteractible orig, Campfire self, Character interactor)
+    private bool PatchCampfireIsInteractible(On.Campfire.orig_IsInteractible orig, Campfire self, Character interactor)
     {
         if (self.state == Campfire.FireState.Lit && interactor.data.currentItem == null)
         {
@@ -61,7 +89,7 @@ public partial class Plugin : BaseUnityPlugin
         return orig(self, interactor);
     }
 
-    private static bool PatchCampfireIsConstantlyInteractable(On.Campfire.orig_IsConstantlyInteractable orig, Campfire self, Character interactor)
+    private bool PatchCampfireIsConstantlyInteractable(On.Campfire.orig_IsConstantlyInteractable orig, Campfire self, Character interactor)
     {
         if (self.state == Campfire.FireState.Lit && interactor.data.currentItem == null)
         {
@@ -70,7 +98,7 @@ public partial class Plugin : BaseUnityPlugin
         return orig(self, interactor);
     }
 
-    private static float PatchCampfireInteractTime(On.Campfire.orig_GetInteractTime orig, Campfire self, Character interactor)
+    private float PatchCampfireInteractTime(On.Campfire.orig_GetInteractTime orig, Campfire self, Character interactor)
     {
         if (interactor.data.currentItem == null)
         {
@@ -79,7 +107,7 @@ public partial class Plugin : BaseUnityPlugin
         return orig(self, interactor);
     }
 
-    private static void PatchCampfireInteract_CastFinished(On.Campfire.orig_Interact_CastFinished orig, Campfire self, Character interactor)
+    private void PatchCampfireInteract_CastFinished(On.Campfire.orig_Interact_CastFinished orig, Campfire self, Character interactor)
     {
         if (self.Lit && interactor.data.currentItem == null)
         {
@@ -103,4 +131,105 @@ public partial class Plugin : BaseUnityPlugin
             orig(self, interactor);
         }
     }
+    #endregion
+
+    #region TentSpawner
+
+    static bool tentSpawned = false;
+    static List<string> registeredItems = new List<string>();
+
+    private void InitTentSpawner()
+    {
+        // Load the bundle
+        this.LoadBundleWithName("campout.peakbundle", peakBundle =>
+        {
+            var assets = peakBundle.GetAllAssetNames();
+            foreach (var assetName in assets)
+            {
+                Logger.LogInfo(assetName);
+                var asset = peakBundle.LoadAsset(assetName);
+
+                GameObject prefab = null!;
+
+                if (asset is GameObject)
+                {
+                    prefab = (GameObject)(object)asset;
+                }
+                else if (asset is UnityItemContent)
+                {
+                    prefab = ((UnityItemContent)(object)asset).ItemPrefab;
+                }
+
+                if (prefab != null)
+                {
+                    PEAKLib.Core.Extensions.ShaderExtensions.ReplaceShaders(prefab);
+                    NetworkPrefabManager.RegisterNetworkPrefab(peakBundle.Mod, prefab);
+                    registeredItems.Add(prefab.name);
+                    Logger.LogInfo($"Successfully loaded the asset: {assetName}    [GUID: {prefab.name}]");
+                }
+                else
+                {
+                    Logger.LogError($"Something went wrong with loading asset: [{assetName}]");
+                }
+            }
+        });
+
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        tentSpawned = false;
+        Logger.LogInfo($"Scene Loaded {scene.name}");
+        if (scene.name == "Airport")
+        {
+            this.StartCoroutine(SpawnTentInAirport());
+        }
+        if (scene.name == "Wilisland")
+        {
+
+        }
+    }
+
+    private IEnumerator SpawnTentInAirport()
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            Logger.LogInfo("Waiting");
+            yield return new WaitForSeconds(1f);
+            if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient)
+            {
+                Logger.LogInfo("Not master instance");
+                continue;
+            }
+            Logger.LogInfo("Looking for Chess");
+            GameObject chess = GameObject.Find("Chess");
+            if (!((Object)(object)chess == (Object)null))
+            {
+                if (tentSpawned)
+                {
+                    break;
+                }
+                tentSpawned = true;
+                Vector3 position = new Vector3(-8f, 0.57f, 67.4f);
+                try
+                {
+                    foreach (var prefabName in registeredItems)
+                    {
+                        PhotonNetwork.InstantiateRoomObject(prefabName, position, Quaternion.Euler(0f, 90f, 0f));
+                        Logger.LogInfo($"Spawned [{prefabName}] in airport!");
+                    }
+                    break;
+                }
+                catch (System.Exception ex)
+                {
+                    tentSpawned = false;
+                    Logger.LogInfo("Airport spawn failed: " + ex);
+                    break;
+                }
+            }
+        }
+    }
+    #endregion
+
 }
