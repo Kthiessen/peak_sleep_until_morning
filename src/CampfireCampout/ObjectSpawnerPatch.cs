@@ -10,6 +10,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
+using Peak;
+using Zorro.Core;
+
 namespace CampfireCampout;
 
 public partial class Plugin
@@ -22,8 +25,6 @@ public partial class Plugin
     List<string> registeredItems = new List<string>();
     List<GameObject> spawnedObjects = new List<GameObject>();
 
-    int spawnIteration = 0;
-
     private void ObjectSpawner_Awake()
     {
         Logger.LogDebug("Loading Object Spawner");
@@ -34,6 +35,8 @@ public partial class Plugin
         LoadAndRegisterAllBundles();
 
         SceneManager.sceneLoaded += ObjectSpawner_OnSceneLoaded;
+
+        On.MountainProgressHandler.SetSegmentComplete += PatchMountainHandlerSetSegmentComplete;
 
         Logger.LogDebug("Loaded Object Spawner");
     }
@@ -63,7 +66,6 @@ public partial class Plugin
                 if (asset is GameObject)
                 {
                     var prefab = (GameObject)(object)asset;
-                    prefab.name = $"{spawnIteration}_{prefab.name}"; // So that we can re-register a new batch of the same asset bundle at runtime
 
                     PEAKLib.Core.Extensions.ShaderExtensions.ReplaceShaders(prefab);
                     Utils.LocalizationHelper.InitTranslations(prefab);
@@ -76,7 +78,6 @@ public partial class Plugin
                 else if (asset is UnityItemContent)
                 {
                     var itemContent = (UnityItemContent)(object)asset;
-                    itemContent.ItemPrefab.name = $"{spawnIteration}_{itemContent.ItemPrefab.name}"; // So that we can re-register a new batch of the same asset bundle at runtime
 
                     var registeredItem = peakBundle.Mod.Register(itemContent);
                     string guid = $"0_Items/{registeredItem.Content.Name}";
@@ -102,9 +103,10 @@ public partial class Plugin
         {
             this.StartCoroutine(SpawnObjectsInAirport());
         }
-        if (scene.name == "Wilisland")
+        else if (GameUtils.instance != null && !GameUtils.instance.m_inAirport)
         {
-
+            Logger.LogInfo("Starting coroutine to spawn island objects");
+            this.StartCoroutine(SpawnObjectsOnIsland());
         }
     }
 
@@ -148,4 +150,77 @@ public partial class Plugin
         }
     }
 
+    private IEnumerator SpawnObjectsOnIsland()
+    {
+        for (int i =0; i < 30; i++)
+        {
+            yield return new WaitForSeconds(1f);
+            Logger.LogInfo("Trying to spawn island objects");
+            if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient)
+            {
+                Logger.LogDebug("Not master instance");
+                continue;
+            }
+            if (hasObjectsSpawned)
+            {
+                break;
+            }
+
+            var foundPrefab = NetworkPrefabManager.TryGetNetworkPrefab("0_Items/Diney.CampfireCampout:Mod_CampoutTent", out var prefab);
+            if (!foundPrefab || prefab == null)
+            {
+                Logger.LogError("Could not find tent prefab!");
+            }
+
+            Logger.LogInfo("Trying to find campfires");
+            var campfireSegment = MapHandler.GetCampfireRoot((int)MapHandler.CurrentSegmentNumber);
+            var campfire = campfireSegment?.transform.FindChildRecursive("Campfire")?.gameObject;
+
+            if (campfire != null)
+            {
+                var campfireObjects = campfireSegment?.transform.FindChildrenRecursiveWithSelector(c =>
+                {
+                    return c.gameObject.GetComponent<Collider>() != null && c.gameObject.layer == LayerMask.NameToLayer("Map");
+                }).ConvertAll<GameObject>(c => c.gameObject);
+
+                Logger.LogInfo("Found Campfire! Creating tent spawner.");
+                Logger.LogInfo($"Campfire parent {campfire.transform.parent.name}");
+
+                var tentSpawner = new GameObject("TentSpawner", typeof(PropSpawner));
+                tentSpawner.transform.position = campfire.transform.position;
+                tentSpawner.transform.rotation = campfire.transform.rotation;
+                tentSpawner.transform.SetParent(campfire.transform.parent, true);
+
+                var propSpawner = tentSpawner.GetComponent<PropSpawner>();
+                propSpawner.area = new Vector2(25, 25);
+                propSpawner.nrOfSpawns = 1;
+                propSpawner.minSpawnCount = 1;
+                propSpawner.props = [prefab];
+                propSpawner.layerType = HelperFunctions.LayerType.Terrain;
+                propSpawner.chanceToUseSpawner = 1;
+                propSpawner.modifiers = [
+                    new PSM_SetUpRotationToNormal()
+                ];
+                propSpawner.constraints = [
+                    new PSC_Normal{ maxAngle = 15f},
+                    new PSC_NearObject{
+                        objects = campfireObjects?.ToArray(),
+                        radius = 2f,
+                        inverted = true
+                    }
+                ];
+
+                Logger.LogInfo("Tent spawner created. Attempting to spawn tent");
+                propSpawner.ExecuteImmediately();
+            }
+            hasObjectsSpawned = true;
+        }
+    }
+
+    private void PatchMountainHandlerSetSegmentComplete(On.MountainProgressHandler.orig_SetSegmentComplete orig, MountainProgressHandler self, int segment)
+    {
+        orig(self, segment);
+        hasObjectsSpawned = false;
+        StartCoroutine(SpawnObjectsOnIsland());
+    }
 }
