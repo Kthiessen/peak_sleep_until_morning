@@ -170,6 +170,7 @@ public partial class Plugin
             if (!foundPrefab || prefab == null)
             {
                 Logger.LogError("Could not find tent prefab!");
+                yield break;
             }
 
             Logger.LogInfo("Trying to find campfires");
@@ -180,8 +181,11 @@ public partial class Plugin
             {
                 var campfireObjects = campfireSegment?.transform.FindChildrenRecursiveWithSelector(c =>
                 {
-                    return c.gameObject.GetComponent<Collider>() != null && c.gameObject.layer == LayerMask.NameToLayer("Map");
-                }).ConvertAll<GameObject>(c => c.gameObject);
+                    return  c.gameObject.activeInHierarchy &&
+                            c.gameObject.GetComponent<Collider>() != null &&
+                            c.gameObject.layer == LayerMask.NameToLayer("Map");
+                }).ConvertAll<GameObject>(c => c.transform.parent.gameObject).Distinct();
+                campfireObjects.Append(campfire);
 
                 Logger.LogInfo("Found Campfire! Creating tent spawner.");
                 Logger.LogInfo($"Campfire parent {campfire.transform.parent.name}");
@@ -205,13 +209,13 @@ public partial class Plugin
                     new PSC_Normal{ maxAngle = 15f},
                     new PSC_NearObject{
                         objects = campfireObjects?.ToArray(),
-                        radius = 2f,
+                        radius = 4f,
                         inverted = true
-                    }
+                    },
                 ];
 
                 Logger.LogInfo("Tent spawner created. Attempting to spawn tent");
-                propSpawner.ExecuteImmediately();
+                propSpawner.Execute();
             }
             hasObjectsSpawned = true;
         }
