@@ -3,7 +3,6 @@ using BepInEx.Logging;
 using PEAKLib.Core;
 using PEAKLib.Items;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace CampfireCampout;
 
