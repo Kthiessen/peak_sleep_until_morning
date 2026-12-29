@@ -10,8 +10,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
-using Peak;
 using Zorro.Core;
+using System;
 
 namespace CampfireCampout;
 
@@ -19,20 +19,17 @@ public partial class Plugin
 {
     // static string[] bundlesToLoad = ["mod_campouttent.peakbundle", "campout.peakbundle"];
     static string[] bundlesToLoad = ["mod_campouttent.peakbundle"];
-    Dictionary<string, bool> bundlesLoaded = new Dictionary<string, bool>();
 
     static bool hasObjectsSpawned = false;
     List<string> registeredItems = new List<string>();
-    List<GameObject> spawnedObjects = new List<GameObject>();
+
+    const string TENT_PREFAB = "0_Items/Diney.CampfireCampout:Campout_Tent";
+    const string SLEEPING_BAG_PREFAB = "0_Items/Diney.CampfireCampout:Campout_SleepingBag";
 
     private void ObjectSpawner_Awake()
     {
         Logger.LogDebug("Loading Object Spawner");
-        foreach (var bundleName in bundlesToLoad)
-        {
-            bundlesLoaded.Add(bundleName, false);
-        }
-        LoadAndRegisterAllBundles();
+        LoadAndRegisterBundle();
 
         SceneManager.sceneLoaded += ObjectSpawner_OnSceneLoaded;
 
@@ -41,71 +38,119 @@ public partial class Plugin
         Logger.LogDebug("Loaded Object Spawner");
     }
 
-    private void LoadAndRegisterAllBundles()
+    private void LoadAndRegisterBundle()
     {
-        foreach (var bundleName in bundlesToLoad)
-        {
-            LoadAndRegisterBundle(bundleName);
-        }
-    }
-
-    private void LoadAndRegisterBundle(string bundleName)
-    {
-        bundlesLoaded[bundleName] = false;
-
         // Load the bundle
-        Logger.LogDebug($"Trying to load bundle: [{bundleName}]");
-        this.LoadBundleWithName(bundleName, peakBundle =>
+        Logger.LogDebug($"Trying to load bundle: [mod_campouttent.peakbundle]");
+
+        UnityEngine.Object? LoadAndRegisterAssetInBundle(PeakBundle peakBundle, string assetName, Action<UnityEngine.Object>? modifyObject = null)
         {
-            var assets = peakBundle.GetAllAssetNames();
-            foreach (var assetName in assets)
+            Logger.LogInfo(assetName);
+            var asset = peakBundle.LoadAsset(assetName);
+
+            if (asset is GameObject prefab)
             {
-                Logger.LogInfo(assetName);
-                var asset = peakBundle.LoadAsset(assetName);
+                modifyObject?.Invoke(asset);
 
-                if (asset is GameObject)
-                {
-                    var prefab = (GameObject)(object)asset;
+                PEAKLib.Core.Extensions.ShaderExtensions.ReplaceShaders(prefab);
+                Utils.LocalizationHelper.InitTranslations(prefab);
+                NetworkPrefabManager.RegisterNetworkPrefab(peakBundle.Mod, "0_Items/", prefab);
 
-                    PEAKLib.Core.Extensions.ShaderExtensions.ReplaceShaders(prefab);
-                    Utils.LocalizationHelper.InitTranslations(prefab);
-                    NetworkPrefabManager.RegisterNetworkPrefab(peakBundle.Mod, "0_Items/", prefab);
+                string guid = $"0_Items/{prefab.name}";
+                registeredItems.Add(guid);
+                Logger.LogDebug($"Successfully loaded the generic asset: {assetName}    [GUID: {guid}]");
 
-                    string guid = $"0_Items/{prefab.name}";
-                    registeredItems.Add(guid);
-                    Logger.LogDebug($"Successfully loaded the generic asset: {assetName}    [GUID: {guid}]");
-                }
-                else if (asset is UnityItemContent)
-                {
-                    var itemContent = (UnityItemContent)(object)asset;
-
-                    var registeredItem = peakBundle.Mod.Register(itemContent);
-                    string guid = $"0_Items/{registeredItem.Content.Name}";
-                    registeredItems.Add(guid);
-                    Logger.LogDebug($"Successfully loaded the peaklib item: {assetName}    [GUID: {guid}]");
-                }
-                else
-                {
-                    Logger.LogError($"Something went wrong with loading asset: [{assetName}]");
-                }
+                return prefab;
             }
+            else if (asset is UnityItemContent itemContent)
+            {
+                modifyObject?.Invoke(asset);
 
+                var registeredItem = peakBundle.Mod.Register(itemContent);
+                string guid = $"0_Items/{registeredItem.Content.Name}";
+                registeredItems.Add(guid);
+                Logger.LogDebug($"Successfully loaded the peaklib item: {assetName}    [GUID: {guid}]");
 
-            bundlesLoaded[bundleName] = true;
+                return itemContent;
+            }
+            else
+            {
+                Logger.LogError($"Something went wrong with loading asset: [{assetName}]");
+                return null;
+            }
+        }
+
+        this.LoadBundleWithName("mod_campouttent.peakbundle", peakBundle =>
+        {
+            // Make sure to load the sleeping bag first
+            var sleepingBag = LoadAndRegisterAssetInBundle(peakBundle, "assets/_mod/prefabs/campout_sleepingbag.prefab", prefab =>
+            {
+                if (prefab is GameObject sleepingBag)
+                {
+                    sleepingBag.AddComponent<SleepingBag>();
+
+                    var photonView = sleepingBag.GetComponent<PhotonView>();
+                    if (photonView == null)
+                    {
+                        photonView = sleepingBag.AddComponent<PhotonView>();
+                    }
+                    photonView.enabled = true;
+                }
+            });
+            LoadAndRegisterAssetInBundle(peakBundle, "assets/_mod/prefabs/campout_tent.prefab", prefab =>
+            {
+                if (prefab is GameObject tent && sleepingBag is GameObject sleepingBagPrefab)
+                {
+                    tent.AddComponent<Tent>();
+
+                    var photonView = tent.GetComponent<PhotonView>();
+                    if (photonView == null)
+                    {
+                        photonView = tent.AddComponent<PhotonView>();
+                    }
+                    photonView.enabled = true;
+                    photonView.observableSearch = PhotonView.ObservableSearch.AutoFindActive;
+                    photonView.Synchronization = ViewSynchronization.UnreliableOnChange;
+
+                    
+                    var sleepingBagSpawnerObj = new GameObject("SleepingBagSpawner", [typeof(PropSpawner)]);
+                    sleepingBagSpawnerObj.transform.SetParent(tent.transform);
+
+                    var propSpawner = sleepingBagSpawnerObj.GetComponent<PropSpawner>();
+                    propSpawner.transform.localPosition = Vector3.up * 3;
+                    propSpawner.transform.eulerAngles = new Vector3(90, 0, 0);
+                    propSpawner.props = [sleepingBagPrefab];
+                    propSpawner.area = new Vector2(1.25f, 2.5f);
+                    propSpawner.nrOfSpawns = 1;
+                    propSpawner.minSpawnCount = 1;
+                    propSpawner.layerType = HelperFunctions.LayerType.Terrain;
+                    propSpawner.chanceToUseSpawner = 1;
+                    propSpawner.modifiers = [
+                        // new PSM_LookAtSpawner(),
+                        new PSM_SetUpRotationToNormal()
+                    ];
+                    propSpawner.postConstraints = [
+                        new PSCP_Custom()
+                    ];
+                    propSpawner.postSpawnBehaviors = [
+                        new PSB_ReplaceWithNetworkPrefab{
+                            networkPrefabId = SLEEPING_BAG_PREFAB
+                        }
+                    ];
+                }
+            });
         });
     }
 
     private void ObjectSpawner_OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         hasObjectsSpawned = false;
-        Logger.LogInfo($"Scene Loaded {scene.name}");
         if (scene.name == "Airport")
         {
             this.StartCoroutine(SpawnObjectsInAirport());
         }
         else if (GameUtils.instance != null && !GameUtils.instance.m_inAirport)
         {
-            Logger.LogInfo("Starting coroutine to spawn island objects");
             this.StartCoroutine(SpawnObjectsOnIsland());
         }
     }
@@ -136,15 +181,14 @@ public partial class Plugin
                 foreach (var prefabName in registeredItems)
                 {
                     var obj = NetworkPrefabManager.SpawnNetworkPrefab(prefabName, position, Quaternion.Euler(0f, 90f, 0f));
-                    spawnedObjects.Add(obj);
-                    Logger.LogInfo($"Spawned [{prefabName}] in airport!");
+                    Logger.LogDebug($"Spawned [{prefabName}] in airport!");
                 }
                 break;
             }
             catch (System.Exception ex)
             {
                 hasObjectsSpawned = false;
-                Logger.LogInfo("Airport spawn failed: " + ex);
+                Logger.LogError("Airport spawn failed: " + ex);
                 break;
             }
         }
@@ -152,7 +196,7 @@ public partial class Plugin
 
     private IEnumerator SpawnObjectsOnIsland()
     {
-        for (int i =0; i < 30; i++)
+        for (int i = 0; i < 30; i++)
         {
             yield return new WaitForSeconds(1f);
             Logger.LogInfo("Trying to spawn island objects");
@@ -166,31 +210,31 @@ public partial class Plugin
                 break;
             }
 
-            var foundPrefab = NetworkPrefabManager.TryGetNetworkPrefab("0_Items/Diney.CampfireCampout:Mod_CampoutTent", out var prefab);
-            if (!foundPrefab || prefab == null)
+            var foundPrefab = NetworkPrefabManager.TryGetNetworkPrefab("0_Items/Diney.CampfireCampout:Campout_Tent", out var tentPrefab);
+            if (!foundPrefab || tentPrefab == null)
             {
                 Logger.LogError("Could not find tent prefab!");
                 yield break;
             }
 
-            Logger.LogInfo("Trying to find campfires");
+            Logger.LogDebug("Trying to find campfires");
             var campfireSegment = MapHandler.GetCampfireRoot((int)MapHandler.CurrentSegmentNumber);
             var campfire = campfireSegment?.transform.FindChildRecursive("Campfire")?.gameObject;
 
             if (campfire != null)
             {
+                var campfireCollider = campfire.GetComponentInChildren<Collider>();
                 var campfireObjects = campfireSegment?.transform.FindChildrenRecursiveWithSelector(c =>
                 {
-                    return  c.gameObject.activeInHierarchy &&
+                    return c.gameObject.activeInHierarchy &&
                             c.gameObject.GetComponent<Collider>() != null &&
                             c.gameObject.layer == LayerMask.NameToLayer("Map");
-                }).ConvertAll<GameObject>(c => c.transform.parent.gameObject).Distinct();
-                campfireObjects.Append(campfire);
+                }).ConvertAll<GameObject>(c => c.transform.parent.gameObject).Distinct<GameObject>()
+                .Append(campfireCollider.transform.parent.gameObject);
 
-                Logger.LogInfo("Found Campfire! Creating tent spawner.");
-                Logger.LogInfo($"Campfire parent {campfire.transform.parent.name}");
+                Logger.LogDebug("Found Campfire! Creating tent spawner.");
 
-                var tentSpawner = new GameObject("TentSpawner", typeof(PropSpawner));
+                var tentSpawner = new GameObject("TentSpawner", [typeof(PropSpawner)]);
                 tentSpawner.transform.position = campfire.transform.position;
                 tentSpawner.transform.rotation = campfire.transform.rotation;
                 tentSpawner.transform.SetParent(campfire.transform.parent, true);
@@ -199,28 +243,40 @@ public partial class Plugin
                 propSpawner.area = new Vector2(25, 25);
                 propSpawner.nrOfSpawns = 1;
                 propSpawner.minSpawnCount = 1;
-                propSpawner.props = [prefab];
+                propSpawner.props = [tentPrefab];
                 propSpawner.layerType = HelperFunctions.LayerType.Terrain;
                 propSpawner.chanceToUseSpawner = 1;
-                propSpawner.modifiers = [
-                    new PSM_SetUpRotationToNormal()
-                ];
                 propSpawner.constraints = [
-                    new PSC_Normal{ maxAngle = 15f},
+                    new PSC_Normal{ maxAngle = 20f},
                     new PSC_NearObject{
-                        objects = campfireObjects?.ToArray(),
-                        radius = 4f,
+                        objects = campfireObjects.ToArray(),
+                        radius = 3.5f,
                         inverted = true
                     },
                 ];
+                propSpawner.modifiers = [
+                    new PSM_SetUpRotationToNormal(),
+                    // new PSM_FixTentAngle(),
+                ];
+                
+                propSpawner.postConstraints = [
+                    new PSCP_Custom()
+                ];
 
-                Logger.LogInfo("Tent spawner created. Attempting to spawn tent");
-                propSpawner.Execute();
+                Logger.LogDebug("Tent spawner created. Attempting to spawn tent");
+                propSpawner.ExecuteImmediately();
+
+                var spawnedProps = NetworkHelper.ReplaceWithNetworkPrefab(propSpawner.SpawnedProps, TENT_PREFAB);
+                new PSB_ChildSpawners().RunBehavior(spawnedProps);
             }
             hasObjectsSpawned = true;
         }
     }
 
+    private void DoSomeBullshit()
+    {
+        
+    }
     private void PatchMountainHandlerSetSegmentComplete(On.MountainProgressHandler.orig_SetSegmentComplete orig, MountainProgressHandler self, int segment)
     {
         orig(self, segment);
