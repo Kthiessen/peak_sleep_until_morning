@@ -2,6 +2,7 @@ using UnityEngine;
 using Photon.Pun;
 using Zorro.Core;
 using System.Collections;
+using System.Collections.Generic;
 
 namespace CampfireCampout;
 
@@ -10,6 +11,8 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
     private Renderer mainRenderer = null!;
 
     public bool holdOnFinish => false;
+
+    private bool isSleeping = false;
 
     private void Awake()
     {
@@ -52,12 +55,12 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     public bool IsInteractible(Character interactor)
     {
-        return true;
+        return !isSleeping;
     }
 
     public bool IsConstantlyInteractable(Character interactor)
     {
-        return true;
+        return !isSleeping;
     }
 
     public float GetInteractTime(Character interactor)
@@ -97,14 +100,38 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     private IEnumerator SleepRoutine()
     {
-        foreach (var character in PlayerHandler.GetAllPlayerCharacters())
+        isSleeping = true;
+        StartCoroutine(WakeUp());
+
+        IEnumerable<Character> characterList;
+        if (GameUtils.instance.m_inAirport)
+        {
+            characterList = [Character.localCharacter];
+        } else
+        {
+            characterList = PlayerHandler.GetAllPlayerCharacters();
+        }
+
+        foreach (var character in characterList)
         {
             if (!character.data.dead && !character.data.fullyPassedOut)
             {
-                character.Fall(4f);
+                character.Fall(5f);
             }
-            yield return new WaitForSeconds(1f);
-            Transitions.instance.PlayTransition(TransitionType.FadeToBlack, AdvanceTimeToNextSegment, 0.5f, 0.5f);
         }
+        yield return new WaitForSeconds(1f);
+        Transitions.instance.PlayTransition(TransitionType.PassOut, () => {
+            AdvanceTimeToNextSegment();
+            foreach (var character in characterList)
+            {
+                character.GetComponentInChildren<EyeBlinkController>()?.eyeOpenValue = 0.05f;
+            }
+        }, 0.5f, 0.5f);
+    }
+
+    private IEnumerator WakeUp()
+    {
+        yield return new WaitForSeconds(7f);
+        isSleeping = false;
     }
 }
