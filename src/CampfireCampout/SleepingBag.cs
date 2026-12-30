@@ -10,8 +10,8 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 {
     private Renderer mainRenderer = null!;
 
-    static public float sleepUntil = 6f;
-    static public float radius = 10f;
+    static public float sleepUntil = 4f;
+    static public float radius = 6f;
 
     public bool holdOnFinish => false;
 
