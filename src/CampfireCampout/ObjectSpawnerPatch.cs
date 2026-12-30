@@ -175,12 +175,14 @@ public partial class Plugin
                 break;
             }
             hasObjectsSpawned = true;
-            Vector3 position = new Vector3(-8f, 0.57f, 67.4f);
+            Vector3 position = new Vector3(-16.8101f, 0.5884f, 69.46f);
+            Vector3 scale = new Vector3(0.3f, 0.3f, 0.3f);
             try
             {
                 foreach (var prefabName in registeredItems)
                 {
-                    var obj = NetworkPrefabManager.SpawnNetworkPrefab(prefabName, position, Quaternion.Euler(0f, 90f, 0f));
+                    var obj = NetworkPrefabManager.SpawnNetworkPrefab(prefabName, position, Quaternion.Euler(0f, prefabName == TENT_PREFAB ? 258f : 271f, 0f));
+                    obj.transform.localScale = scale;
                     Logger.LogDebug($"Spawned [{prefabName}] in airport!");
                 }
                 break;

@@ -10,9 +10,14 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 {
     private Renderer mainRenderer = null!;
 
+    static public float sleepUntil = 6f;
+    static public float radius = 10f;
+
     public bool holdOnFinish => false;
 
     private bool isSleeping = false;
+
+    private List<Character> _charactersInRadius = new List<Character>();
 
     private void Awake()
     {
@@ -26,9 +31,22 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     public string GetInteractionText()
     {
+        if (GameUtils.instance.m_inAirport)
+        {
+            return "Doze off";
+        }
+
+        if (!EveryoneInRange(out var printout, radius))
+        {
+            return printout;
+        }
+
         var dayNightManager = DayNightManager.instance;
-        string restUntil = dayNightManager.isDay == 1 ? "Night" : "Morning";
-        return $"Rest until {restUntil}";
+        if (dayNightManager.timeOfDay > dayNightManager.dayEnd || dayNightManager.timeOfDay < sleepUntil)
+        {
+            return "Sleep until morning";
+        }
+        return "Sleep until next morning";
     }
 
     public string GetName()
@@ -70,7 +88,10 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     public void Interact_CastFinished(Character interactor)
     {
-        StartCoroutine(SleepRoutine());
+        if (EveryoneInRange(radius))
+        {
+            StartCoroutine(SleepRoutine());
+        }
     }
 
     public void CancelCast(Character interactor)
@@ -84,17 +105,14 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
     private void AdvanceTimeToNextSegment()
     {
         var dayNightManager = DayNightManager.instance;
-        if (dayNightManager.isDay == 1)
+        sleepUntil = Mathf.Clamp(sleepUntil, 0, 24f);
+        if (dayNightManager.timeOfDay < sleepUntil)
         {
-            dayNightManager.setTimeOfDay(24 + dayNightManager.dayEnd);
+            dayNightManager.setTimeOfDay(sleepUntil);
         }
         else
         {
-            dayNightManager.setTimeOfDay(24 + dayNightManager.dayStart);
-        }
-        if (PhotonNetwork.IsMasterClient && (bool)GameUtils.instance && !GameUtils.instance.m_inAirport)
-        {
-            dayNightManager.syncTimer = 6f;
+            dayNightManager.setTimeOfDay(24f + sleepUntil);
         }
     }
 
@@ -134,4 +152,65 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
         yield return new WaitForSeconds(7f);
         isSleeping = false;
     }
+
+    public List<Character> PlayerCharactersInRadius(float radius)
+    {
+        _charactersInRadius.Clear();
+        Vector3 position = base.transform.position;
+        foreach (Character allPlayerCharacter in PlayerHandler.GetAllPlayerCharacters())
+        {
+            if (!allPlayerCharacter.data.dead && !(Vector3.Distance(position, allPlayerCharacter.Center) > radius))
+            {
+                _charactersInRadius.Add(allPlayerCharacter);
+            }
+        }
+        return _charactersInRadius;
+    }
+
+    public bool EveryoneInRange(float range)
+    {
+        if (GameUtils.instance.m_inAirport)
+        {
+            return true;
+        }
+
+        List<Character> list = PlayerCharactersInRadius(range);
+        foreach (Character allPlayerCharacter in PlayerHandler.GetAllPlayerCharacters())
+        {
+            if (!allPlayerCharacter.data.dead && !list.Contains(allPlayerCharacter))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public bool EveryoneInRange(out string printout, float range)
+    {
+        printout = "";
+
+        if (GameUtils.instance.m_inAirport)
+        {
+            return true;
+        }
+
+        bool flag = true;
+        List<Character> list = PlayerCharactersInRadius(range);
+        Vector3 position = base.transform.position;
+        foreach (Character allPlayerCharacter in PlayerHandler.GetAllPlayerCharacters())
+        {
+            if (!allPlayerCharacter.data.dead && !list.Contains(allPlayerCharacter))
+            {
+                float num = Vector3.Distance(position, allPlayerCharacter.Center);
+                flag = false;
+                printout += $"\n{allPlayerCharacter.photonView.Owner.NickName} {Mathf.RoundToInt(num * CharacterStats.unitsToMeters)}m";
+            }
+        }
+        if (!flag)
+        {
+            printout = "can't sleep with friends missing!" + "\n" + printout;
+        }
+        return flag;
+    }
+
 }
