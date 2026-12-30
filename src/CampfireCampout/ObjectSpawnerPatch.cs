@@ -275,10 +275,6 @@ public partial class Plugin
         }
     }
 
-    private void DoSomeBullshit()
-    {
-        
-    }
     private void PatchMountainHandlerSetSegmentComplete(On.MountainProgressHandler.orig_SetSegmentComplete orig, MountainProgressHandler self, int segment)
     {
         orig(self, segment);
