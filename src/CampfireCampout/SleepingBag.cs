@@ -21,6 +21,18 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     private List<Character> _charactersInRadius = new List<Character>();
 
+    private void Update()
+    {
+        StupidTextUpdate();
+    }
+
+    private void StupidTextUpdate()
+    {
+        if (GUIManager.instance.currentInteractable == this)
+        {
+            GUIManager.instance.RefreshInteractablePrompt();
+        }
+    }
 
     private void Awake()
     {
