@@ -82,7 +82,6 @@ public partial class Plugin
 
         this.LoadBundleWithName("mod_campouttent.peakbundle", peakBundle =>
         {
-            // Make sure to load the sleeping bag first
             var sleepingBag = LoadAndRegisterAssetInBundle(peakBundle, "assets/_mod/prefabs/campout_sleepingbag.prefab", prefab =>
             {
                 if (prefab is GameObject sleepingBag)
@@ -123,7 +122,7 @@ public partial class Plugin
                     propSpawner.area = new Vector2(1.25f, 2.5f);
                     propSpawner.nrOfSpawns = 1;
                     propSpawner.minSpawnCount = 1;
-                    propSpawner.layerType = HelperFunctions.LayerType.Terrain;
+                    propSpawner.layerType = HelperFunctions.LayerType.TerrainMap;
                     propSpawner.chanceToUseSpawner = 1;
                     propSpawner.modifiers = [
                         // new PSM_LookAtSpawner(),
@@ -182,7 +181,7 @@ public partial class Plugin
                 foreach (var prefabName in registeredItems)
                 {
                     var obj = NetworkPrefabManager.SpawnNetworkPrefab(prefabName, position, Quaternion.Euler(0f, prefabName == TENT_PREFAB ? 258f : 271f, 0f));
-                    obj.transform.localScale = scale;
+                    obj.transform.localScale = scale; // TODO This does not sync with clients
                     Logger.LogDebug($"Spawned [{prefabName}] in airport!");
                 }
                 break;
@@ -229,6 +228,7 @@ public partial class Plugin
                 var campfireObjects = campfireSegment?.transform.FindChildrenRecursiveWithSelector(c =>
                 {
                     return c.gameObject.activeInHierarchy &&
+                            c.transform.parent?.gameObject != campfireSegment.gameObject &&    // Weird edge case for (at least) alpine
                             c.gameObject.GetComponent<Collider>() != null &&
                             c.gameObject.layer == LayerMask.NameToLayer("Map");
                 }).ConvertAll<GameObject>(c => c.transform.parent.gameObject).Distinct<GameObject>()
@@ -246,7 +246,7 @@ public partial class Plugin
                 propSpawner.nrOfSpawns = 1;
                 propSpawner.minSpawnCount = 1;
                 propSpawner.props = [tentPrefab];
-                propSpawner.layerType = HelperFunctions.LayerType.Terrain;
+                propSpawner.layerType = HelperFunctions.LayerType.TerrainMap;
                 propSpawner.chanceToUseSpawner = 1;
                 propSpawner.constraints = [
                     new PSC_Normal{ maxAngle = 20f},
@@ -258,7 +258,6 @@ public partial class Plugin
                 ];
                 propSpawner.modifiers = [
                     new PSM_SetUpRotationToNormal(),
-                    // new PSM_FixTentAngle(),
                 ];
                 
                 propSpawner.postConstraints = [
