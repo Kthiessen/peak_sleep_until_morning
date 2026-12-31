@@ -13,7 +13,7 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
     private PhotonView? photonView = null;
 
     static public float sleepUntil = 4f;
-    static public float radius = 6f;
+    static public float radius = 10f;
 
     public bool holdOnFinish => false;
 
