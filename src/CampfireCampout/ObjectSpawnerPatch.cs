@@ -231,8 +231,7 @@ public partial class Plugin
                             c.transform.parent?.gameObject != campfireSegment.gameObject &&    // Weird edge case for (at least) alpine
                             c.gameObject.GetComponent<Collider>() != null &&
                             c.gameObject.layer == LayerMask.NameToLayer("Map");
-                }).ConvertAll<GameObject>(c => c.transform.parent.gameObject).Distinct<GameObject>()
-                .Append(campfireCollider.transform.parent.gameObject);
+                }).ConvertAll<GameObject>(c => c.transform.parent.gameObject).Distinct<GameObject>();
 
                 Logger.LogDebug("Found Campfire! Creating tent spawner.");
 
@@ -249,6 +248,20 @@ public partial class Plugin
                 propSpawner.layerType = HelperFunctions.LayerType.TerrainMap;
                 propSpawner.chanceToUseSpawner = 1;
                 propSpawner.constraints = [
+                    new PSC_CircleMask{
+                        circleSize = 4.5f,
+                        inverted = true,
+                    },
+                    ..campfireSegment?.transform.FindChildrenRecursiveWithSelector(c => ((string[])[
+                        "CampfireFoodSpawner",
+                        "GuidebookScrollSpawner",
+                    ]).Contains(c.name) ||
+                    (c.name.StartsWith("Backpack") && c.name.EndsWith("_Spawner")) ||
+                    c.name.EndsWith("RespawnPoint")).ConvertAll<PSC_CircleMask>(c => new PSC_CircleMask{
+                        offset = tentSpawner.transform.worldToLocalMatrix * c.position,
+                        circleSize = 4f,
+                        inverted = true
+                    }) ?? [],
                     new PSC_Normal{ maxAngle = 20f},
                     new PSC_NearObject{
                         objects = campfireObjects.ToArray(),
