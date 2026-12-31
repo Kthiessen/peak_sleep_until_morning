@@ -15,7 +15,7 @@ public class NetworkHelper
             foreach (var spawnedObj in gameObjects)
             {
                 var newObj = NetworkPrefabManager.SpawnNetworkPrefab(networkPrefabId, spawnedObj.transform.position, spawnedObj.transform.rotation);
-                newObj.transform.parent = spawnedObj.transform.parent;  // TODO This does not sync with clients
+                // newObj.transform.parent = spawnedObj.transform.parent;  // TODO This does not sync with clients
                 retVal.Add(newObj);
 
                 Object.DestroyImmediate(spawnedObj);

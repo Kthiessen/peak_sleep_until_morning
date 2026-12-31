@@ -174,14 +174,12 @@ public partial class Plugin
                 break;
             }
             hasObjectsSpawned = true;
-            Vector3 position = new Vector3(-16.8101f, 0.5884f, 69.46f);
-            Vector3 scale = new Vector3(0.3f, 0.3f, 0.3f);
+            Vector3 position = new Vector3(-17.1083f, 0.5884f, 65.2055f);
             try
             {
                 foreach (var prefabName in registeredItems)
                 {
                     var obj = NetworkPrefabManager.SpawnNetworkPrefab(prefabName, position, Quaternion.Euler(0f, prefabName == TENT_PREFAB ? 258f : 271f, 0f));
-                    obj.transform.localScale = scale; // TODO This does not sync with clients
                     Logger.LogDebug($"Spawned [{prefabName}] in airport!");
                 }
                 break;
