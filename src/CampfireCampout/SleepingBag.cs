@@ -10,6 +10,8 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 {
     private Renderer mainRenderer = null!;
 
+    private PhotonView? photonView = null;
+
     static public float sleepUntil = 4f;
     static public float radius = 6f;
 
@@ -19,8 +21,10 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     private List<Character> _charactersInRadius = new List<Character>();
 
+
     private void Awake()
     {
+        photonView = GetComponent<PhotonView>();
         mainRenderer = transform.FindChildRecursive("G_SleepingBag").GetComponent<Renderer>();
     }
 
@@ -90,7 +94,14 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
     {
         if (EveryoneInRange(radius))
         {
-            StartCoroutine(SleepRoutine());
+            if (GameUtils.instance.m_inAirport)
+            {
+                StartCoroutine(SleepRoutine());
+            }
+            else
+            {
+                photonView?.RPC("RPC_SleepRoutine", RpcTarget.All);
+            }
         }
     }
 
@@ -104,16 +115,27 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     private void AdvanceTimeToNextSegment()
     {
-        var dayNightManager = DayNightManager.instance;
-        sleepUntil = Mathf.Clamp(sleepUntil, 0, 24f);
-        if (dayNightManager.timeOfDay < sleepUntil)
+        if (PhotonNetwork.IsMasterClient)
         {
-            dayNightManager.setTimeOfDay(sleepUntil);
+            var dayNightManager = DayNightManager.instance;
+            sleepUntil = Mathf.Clamp(sleepUntil, 0, 24f);
+
+            if (dayNightManager.timeOfDay < sleepUntil)
+            {
+                dayNightManager.setTimeOfDay(sleepUntil);
+            }
+            else
+            {
+                dayNightManager.setTimeOfDay(24f + sleepUntil);
+            }
+            dayNightManager.GetComponent<PhotonView>().RPC("RPCA_SyncTime", RpcTarget.All, dayNightManager.dayCount, dayNightManager.timeOfDay);
         }
-        else
-        {
-            dayNightManager.setTimeOfDay(24f + sleepUntil);
-        }
+    }
+
+    [PunRPC]
+    private void RPC_SleepRoutine()
+    {
+        StartCoroutine(SleepRoutine());
     }
 
     private IEnumerator SleepRoutine()
@@ -121,29 +143,17 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
         isSleeping = true;
         StartCoroutine(WakeUp());
 
-        IEnumerable<Character> characterList;
-        if (GameUtils.instance.m_inAirport)
+        var character = Character.localCharacter;
+
+        if (!character.data.dead && !character.data.fullyPassedOut)
         {
-            characterList = [Character.localCharacter];
-        } else
-        {
-            characterList = PlayerHandler.GetAllPlayerCharacters();
+            character.Fall(5f);
         }
 
-        foreach (var character in characterList)
-        {
-            if (!character.data.dead && !character.data.fullyPassedOut)
-            {
-                character.Fall(5f);
-            }
-        }
         yield return new WaitForSeconds(1f);
         Transitions.instance.PlayTransition(TransitionType.PassOut, () => {
             AdvanceTimeToNextSegment();
-            foreach (var character in characterList)
-            {
-                character.GetComponentInChildren<EyeBlinkController>()?.eyeOpenValue = 0.05f;
-            }
+            character.GetComponentInChildren<EyeBlinkController>()?.eyeOpenValue = 0.05f;
         }, 0.5f, 0.5f);
     }
 
