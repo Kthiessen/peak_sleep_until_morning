@@ -6,7 +6,7 @@ This mod adds a tent and sleeping bag to each campfire, allowing your team to sl
 
 ## Features
 
-* Sleep at the tents at each campfire (except gloom / kiln, as it doesn't get cold there anyways)
+* Sleep at the tents spawned at each campfire (except gloom / kiln, as it doesn't get cold there anyways)
 * Change the "wakeTime" value in config to set when you should wake up
 * Change the "sleepRadius" value in config to set how close all scouts must be to be able to sleep
 
