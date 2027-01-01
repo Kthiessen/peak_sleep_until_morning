@@ -12,9 +12,6 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     private PhotonView? photonView = null;
 
-    static public float sleepUntil = 4f;
-    static public float radius = 10f;
-
     public bool holdOnFinish => false;
 
     private bool isSleeping = false;
@@ -52,13 +49,13 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
             return "Doze off";
         }
 
-        if (!EveryoneInRange(out var printout, radius))
+        if (!EveryoneInRange(out var printout, Plugin.SleepRadius))
         {
             return printout;
         }
 
         var dayNightManager = DayNightManager.instance;
-        if (dayNightManager.timeOfDay > dayNightManager.dayEnd || dayNightManager.timeOfDay < sleepUntil)
+        if (dayNightManager.timeOfDay > dayNightManager.dayEnd || dayNightManager.timeOfDay < Plugin.WakeTime)
         {
             return "Sleep until morning";
         }
@@ -104,7 +101,7 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
 
     public void Interact_CastFinished(Character interactor)
     {
-        if (EveryoneInRange(radius))
+        if (EveryoneInRange(Plugin.SleepRadius))
         {
             if (GameUtils.instance.m_inAirport)
             {
@@ -130,15 +127,15 @@ class SleepingBag : MonoBehaviour, IInteractible, IInteractibleConstant
         if (PhotonNetwork.IsMasterClient)
         {
             var dayNightManager = DayNightManager.instance;
-            sleepUntil = Mathf.Clamp(sleepUntil, 0, 24f);
+            var wakeTime = Plugin.WakeTime;
 
-            if (dayNightManager.timeOfDay < sleepUntil)
+            if (dayNightManager.timeOfDay < wakeTime)
             {
-                dayNightManager.setTimeOfDay(sleepUntil);
+                dayNightManager.setTimeOfDay(wakeTime);
             }
             else
             {
-                dayNightManager.setTimeOfDay(24f + sleepUntil);
+                dayNightManager.setTimeOfDay(24f + wakeTime);
             }
             dayNightManager.GetComponent<PhotonView>().RPC("RPCA_SyncTime", RpcTarget.All, dayNightManager.dayCount, dayNightManager.timeOfDay);
         }

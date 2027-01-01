@@ -26,15 +26,22 @@ public partial class Plugin : BaseUnityPlugin
 {
     internal new static ManualLogSource Logger = null!;
 
+    public static float WakeTime = 4f;
+    public static float SleepRadius = 10f;
+
     private void Awake()
     {
-        Logger = base.Logger;
-
         // BepInEx gives us a logger which we can use to log information.
         // See https://lethal.wiki/dev/fundamentals/logging
+        Logger = base.Logger;
 
         // BepInEx also gives us a config file for easy configuration.
         // See https://lethal.wiki/dev/intermediate/custom-configs
+        var configWakeTime = base.Config.Bind<float>("General", "wakeTime", 4f, "What time should the scouts sleep until (24h)?");
+        WakeTime = Mathf.Clamp(configWakeTime.Value, 0, 24);
+
+        var configSleepRadius = base.Config.Bind<float>("General", "sleepRadius", 10f, "How close to the tent do all scouts need to be in order to sleep?");
+        SleepRadius = Mathf.Max(configSleepRadius.Value, 0);
 
         // We can apply our hooks here.
         // See https://lethal.wiki/dev/fundamentals/patching-code
