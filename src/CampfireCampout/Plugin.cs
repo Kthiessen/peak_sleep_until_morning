@@ -59,10 +59,5 @@ public partial class Plugin : BaseUnityPlugin
     private void Update()
     {
         Utils.ReflectionHelper.CallAllWithSuffix(this, "Update");
-
-        if (Input.GetKeyDown(KeyCode.K))
-        {
-            GameObject.Find("TentSpawner")?.GetComponent<PropSpawner>()?.ExecuteImmediately();
-        }
     }
 }

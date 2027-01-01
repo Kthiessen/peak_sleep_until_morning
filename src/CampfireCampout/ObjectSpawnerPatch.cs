@@ -45,7 +45,6 @@ public partial class Plugin
 
         UnityEngine.Object? LoadAndRegisterAssetInBundle(PeakBundle peakBundle, string assetName, Action<UnityEngine.Object>? modifyObject = null)
         {
-            Logger.LogInfo(assetName);
             var asset = peakBundle.LoadAsset(assetName);
 
             if (asset is GameObject prefab)
@@ -198,7 +197,7 @@ public partial class Plugin
         for (int i = 0; i < 30; i++)
         {
             yield return new WaitForSeconds(1f);
-            Logger.LogInfo("Trying to spawn island objects");
+            Logger.LogDebug("Trying to spawn island objects");
             if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient)
             {
                 Logger.LogDebug("Not master instance");
